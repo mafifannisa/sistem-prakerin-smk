@@ -14,8 +14,16 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> checkAuthStatus() async {
     final token = await StorageService().getToken();
     if (token != null && token.isNotEmpty) {
-      // In production, you can call /auth/me to refresh
-      emit(Unauthenticated()); // Or load cached user
+      emit(AuthLoading());
+      try {
+        final result = await _dataSource.getProfile();
+        emit(Authenticated(
+          user: result['user'] as UserModel,
+          placement: result['placement'] as PlacementModel?,
+        ));
+      } catch (_) {
+        emit(Unauthenticated());
+      }
     } else {
       emit(Unauthenticated());
     }
@@ -36,6 +44,9 @@ class AuthCubit extends Cubit<AuthState> {
         } else if (Platform.isIOS) {
           final iosInfo = await deviceInfo.iosInfo;
           deviceModel = iosInfo.utsname.machine;
+        } else if (Platform.isWindows) {
+          final winInfo = await deviceInfo.windowsInfo;
+          deviceModel = 'Windows (${winInfo.computerName})';
         }
       } catch (_) {}
 
@@ -55,12 +66,15 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
-  Future<void> enrollFace(File photo) async {
+  Future<void> enrollFace(File photo, {String? faceEmbedding}) async {
     emit(AuthLoading());
     try {
-      await _dataSource.faceEnroll(photo: photo);
-      // Reload user profile
-      emit(Unauthenticated());
+      await _dataSource.faceEnroll(photo: photo, faceEmbedding: faceEmbedding);
+      final result = await _dataSource.getProfile();
+      emit(Authenticated(
+        user: result['user'] as UserModel,
+        placement: result['placement'] as PlacementModel?,
+      ));
     } catch (e) {
       emit(AuthError(e.toString().replaceAll('Exception: ', '')));
     }

@@ -17,7 +17,9 @@ Route::get('/contact-admin', function () {
     return view('auth.contact-admin');
 })->name('contact.admin');
 
-Route::get('/sertifikat/view/{id}', [SuratController::class, 'publicDownloadSertifikat'])->name('sertifikat.public-download');
+Route::get('/sertifikat/view/{id}', [SuratController::class, 'publicDownloadSertifikat'])
+    ->middleware('signed')
+    ->name('sertifikat.public-download');
 
 // ==================== ADMIN ROUTES ====================
 Route::middleware(['role:admin'])->prefix('admin')->group(function () {
@@ -30,6 +32,7 @@ Route::middleware(['role:admin'])->prefix('admin')->group(function () {
     Route::post('/data-siswa', [DashboardController::class, 'storeSiswa'])->name('admin.data-siswa.store');
     Route::put('/data-siswa/{id}', [DashboardController::class, 'updateSiswa'])->name('admin.data-siswa.update');
     Route::delete('/data-siswa/{id}', [DashboardController::class, 'deleteSiswa'])->name('admin.data-siswa.delete');
+    Route::post('/data-siswa/{id}/reset-device', [DashboardController::class, 'resetDeviceSiswa'])->name('admin.data-siswa.reset-device');
     // Route::post('/admin/data-siswa/import', [DashboardController::class, 'importSiswa'])->name('admin.data-siswa.import');
     // Import Data Siswa
     Route::post('/data-siswa/import', [DashboardController::class, 'importSiswa'])->name('admin.data-siswa.import');
@@ -40,8 +43,10 @@ Route::middleware(['role:admin'])->prefix('admin')->group(function () {
     // DATA INDUSTRI ROUTES
     Route::get('/data-industri', [DashboardController::class, 'dataIndustri'])->name('admin.data-industri');
     Route::post('/data-industri', [DashboardController::class, 'storeIndustri'])->name('admin.data-industri.store');
-    Route::put('/admin/data-industri/{id}', [DashboardController::class, 'updateIndustri'])->name('admin.data-industri.update');
+    Route::put('/data-industri/{id}', [DashboardController::class, 'updateIndustri'])->name('admin.data-industri.update');
     Route::delete('/data-industri/{id}', [DashboardController::class, 'deleteIndustri'])->name('admin.data-industri.delete');
+    Route::post('/data-industri/{id}/locations', [DashboardController::class, 'storeIndustriLocation'])->name('admin.data-industri.locations.store');
+    Route::delete('/data-industri/locations/{locationId}', [DashboardController::class, 'deleteIndustriLocation'])->name('admin.data-industri.locations.delete');
 
     // DATA JURUSAN 
     Route::get('/data-jurusan', [DashboardController::class, 'dataJurusan'])->name('admin.data-jurusan');
@@ -80,8 +85,8 @@ Route::middleware(['role:admin'])->prefix('admin')->group(function () {
 
     // GENERATE SERTIFIKAT
     Route::get('/generate-sertifikat', [DashboardController::class, 'viewGenerateSertifikat'])->name('admin.generate-sertifikat.view');
-    Route::get('/generate-sertifikat/{id}', [DashboardController::class, 'generateSertifikat'])->name('admin.generate-sertifikat');
     Route::get('/generate-sertifikat/batch', [\App\Http\Controllers\Auth\DashboardController::class, 'generateSertifikatBatch'])->name('admin.generate-sertifikat.batch');
+    Route::get('/generate-sertifikat/{id}', [DashboardController::class, 'generateSertifikat'])->name('admin.generate-sertifikat');
     Route::post('/generate-sertifikat/kirim/{id}', [\App\Http\Controllers\Auth\DashboardController::class, 'kirimSertifikat'])->name('admin.generate-sertifikat.kirim');
     Route::post('/generate-sertifikat/batch-zip', [\App\Http\Controllers\Auth\DashboardController::class, 'downloadBatchZip'])->name('admin.generate-sertifikat.batch-zip');
     Route::post('/generate-sertifikat/border', [DashboardController::class, 'uploadBorderTemplate'])->name('admin.generate-sertifikat.upload-border');
@@ -126,6 +131,7 @@ Route::middleware(['role:admin'])->prefix('admin')->group(function () {
 
 // ==================== WEBHOOK WHATSAPP ====================
 Route::post('/api/wa-webhook', [\App\Http\Controllers\Api\WhatsappWebhookController::class, 'webhook'])
+    ->middleware('throttle:30,1')
     ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class]);
 
 // ==================== PIMPINAN ROUTES ====================
@@ -159,15 +165,13 @@ Route::middleware(['role:siswa'])->prefix('siswa')->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'siswaDashboard'])->name('siswa.dashboard');
     
     // Cek Status Magang
-    Route::get('/cek-status', [LaporanController::class, 'cekStatus'])->name('siswa.cek-status');
     Route::post('/cek-status/submit', [LaporanController::class, 'submitPilihan'])->name('siswa.cek-status.submit');
-
     Route::get('/cek-status', [DashboardController::class, 'cekStatusSiswa'])->name('siswa.cek-status');
     Route::post('/cek-status/ajukan-mitra', [DashboardController::class, 'submitPengajuanMitra'])->name('siswa.ajukan-mitra');
     Route::post('/cek-status/ajukan-mandiri', [DashboardController::class, 'submitPengajuanMandiri'])->name('siswa.ajukan-mandiri');
 
     // ajukan ulang
-    Route::post('/siswa/cek-status/ajukan-ulang', [DashboardController::class, 'ajukanUlang'])->name('siswa.ajukan-ulang');
+    Route::post('/cek-status/ajukan-ulang', [DashboardController::class, 'ajukanUlang'])->name('siswa.ajukan-ulang');
     
     // Laporan (Absensi, Jurnal, PKL)
     Route::get('/laporan', [LaporanController::class, 'index'])->name('siswa.laporan');
@@ -223,6 +227,7 @@ Route::middleware(['role:siswa'])->prefix('siswa')->group(function () {
 Route::middleware(['role:guru_pembimbing'])->prefix('guru-pembimbing')->group(function () {
     Route::get('/dashboard', [\App\Http\Controllers\GuruPembimbingController::class, 'dashboard'])->name('guru_pembimbing.dashboard');
     Route::get('/data-siswa', [\App\Http\Controllers\GuruPembimbingController::class, 'dataSiswa'])->name('guru_pembimbing.data-siswa');
+    Route::post('/data-siswa/{id}/reset-device', [\App\Http\Controllers\GuruPembimbingController::class, 'resetDeviceSiswa'])->name('guru_pembimbing.data-siswa.reset-device');
     Route::get('/rekap-absen', [\App\Http\Controllers\GuruPembimbingController::class, 'rekapAbsen'])->name('guru_pembimbing.rekap-absen');
     Route::get('/rekap-koreksi', [\App\Http\Controllers\GuruPembimbingController::class, 'rekapKoreksi'])->name('guru_pembimbing.rekap-koreksi');
     Route::post('/rekap-koreksi/{id}/verify', [\App\Http\Controllers\GuruPembimbingController::class, 'verifyKoreksi'])->name('guru_pembimbing.rekap-koreksi.verify');

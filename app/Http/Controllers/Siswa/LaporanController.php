@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Siswa;
 
 use App\Http\Controllers\Controller;
 use App\Models\Absensi;
+use App\Models\JurnalFoto;
 use App\Models\JurnalHarian;
 use App\Models\LaporanPKL;
 use App\Models\PenempatanMagang;
@@ -12,6 +13,7 @@ use App\Models\Siswa;
 use App\Models\Industri;
 use App\Models\Pengumuman;
 use App\Models\Nilai;
+use App\Services\GeofenceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -71,9 +73,14 @@ class LaporanController extends Controller
                         ->paginate(15);
         
         // Cek apakah sudah absen hari ini
-        $sudahAbsenHariIni = Absensi::where('siswa_id', $siswaId)
+        $absensiHariIni = Absensi::where('siswa_id', $siswaId)
                                     ->whereDate('tanggal', now())
-                                    ->exists();
+                                    ->first();
+        $sudahAbsenHariIni = $absensiHariIni !== null
+            && ($absensiHariIni->status !== 'hadir' || !empty($absensiHariIni->jam_pulang));
+        $menungguAbsenPulang = $absensiHariIni !== null
+            && $absensiHariIni->status === 'hadir'
+            && empty($absensiHariIni->jam_pulang);
         
         // AUTO-ALPHA: Cek hari yang terlewat
         $this->checkAndCreateAutoAlpha($siswaId, $penempatan);
@@ -83,7 +90,7 @@ class LaporanController extends Controller
                         ->orderBy('tanggal', 'desc')
                         ->paginate(15);
         
-        return view('siswa.laporan.absensi', compact('absensis', 'penempatan', 'sudahAbsenHariIni', 'bolehAbsen', 'pesanLock'));
+        return view('siswa.laporan.absensi', compact('absensis', 'penempatan', 'absensiHariIni', 'sudahAbsenHariIni', 'menungguAbsenPulang', 'bolehAbsen', 'pesanLock'));
     }
 
     // autoalpha
@@ -151,7 +158,8 @@ class LaporanController extends Controller
     public function storeAbsensi(Request $request)
     {
         $siswaId = session('siswa_id');
-        $penempatan = \App\Models\PenempatanMagang::where('siswa_id', $siswaId)
+        $penempatan = \App\Models\PenempatanMagang::with('industri.locations')
+            ->where('siswa_id', $siswaId)
             ->whereIn('status', ['ongoing', 'approved', 'completed'])
             ->first();
 
@@ -159,57 +167,93 @@ class LaporanController extends Controller
             return redirect()->back()->with('error', 'Anda belum memiliki penempatan magang aktif.');
         }
 
-        $validated = $request->validate([
-            'status' => 'required|in:hadir,izin,sakit,alpha',
-            'jam_masuk' => 'nullable',   // Izinkan ambil dari form
-            'jam_pulang' => 'nullable',  // Izinkan ambil dari form
-            'keterangan' => 'nullable|string',
-            'bukti_foto' => 'nullable|image|max:2048'
-        ]);
-
         $tanggalHariIni = now()->toDateString();
 
         $absensiHariIni = \App\Models\Absensi::where('siswa_id', $siswaId)
-            ->where('tanggal', $tanggalHariIni)
+            ->whereDate('tanggal', $tanggalHariIni)
             ->first();
 
-        // Update Jam Pulang
+        // Update Jam Pulang (Check-Out) menggunakan waktu server murni
         if ($absensiHariIni) {
-            if ($absensiHariIni->status == 'hadir' && $request->status == 'hadir') {
-                if (!$absensiHariIni->jam_pulang) {
-                    // Cek apakah form jam_pulang diisi. Jika kosong, pakai jam sekarang otomatis
-                    $jamPulang = $request->jam_pulang ? $request->jam_pulang . ':00' : now()->format('H:i:s');
-                    
-                    $absensiHariIni->update([
-                        'jam_pulang' => $jamPulang, 
-                    ]);
-                    return redirect()->back()->with('success', 'Jam Pulang berhasil dicatat!');
+            if ($absensiHariIni->status === 'hadir' && empty($absensiHariIni->jam_pulang)) {
+                $request->validate([
+                    'latitude' => 'nullable|numeric|between:-90,90',
+                    'longitude' => 'nullable|numeric|between:-180,180',
+                    'bukti_foto' => 'nullable|image|max:2048',
+                ]);
+
+                if ($penempatan->industri && ($penempatan->industri->latitude !== null || $penempatan->industri->locations->isNotEmpty())) {
+                    if (!$request->filled('latitude') || !$request->filled('longitude')) {
+                        return redirect()->back()->with('error', 'Akses lokasi GPS browser wajib diaktifkan untuk presensi pulang di industri ini.');
+                    }
+                    $geofence = GeofenceService::checkGeofence(
+                        $penempatan->industri,
+                        (float) $request->latitude,
+                        (float) $request->longitude
+                    );
+                    if (!$geofence['is_within_radius']) {
+                        return redirect()->back()->with('error', "Presensi pulang ditolak: Anda di luar radius magang ({$geofence['nearest_distance_meters']}m, maks {$geofence['allowed_radius']}m).");
+                    }
                 }
-                return redirect()->back()->with('error', 'Anda sudah absen masuk & pulang hari ini.');
+
+                $updateData = [
+                    'jam_pulang' => now()->format('H:i:s'),
+                ];
+                if ($request->hasFile('bukti_foto')) {
+                    $updateData['foto_pulang'] = $request->file('bukti_foto')->store('absensi/' . date('Y-m'), 'public');
+                }
+                $absensiHariIni->update($updateData);
+
+                return redirect()->back()->with('success', 'Presensi Pulang berhasil dicatat pada pukul ' . $updateData['jam_pulang'] . ' WIB!');
             }
-            return redirect()->back()->with('error', 'Anda sudah absen hari ini.');
+
+            return redirect()->back()->with('error', 'Anda sudah menyelesaikan presensi untuk hari ini.');
         }
 
-        // Simpan Absen Masuk
-        $validated['siswa_id'] = $siswaId;
-        $validated['penempatan_magang_id'] = $penempatan->id;
-        $validated['tanggal'] = $tanggalHariIni;
-        
-        if ($request->status == 'hadir') {
-            // Cek apakah form jam_masuk diisi. Jika kosong, pakai jam sekarang otomatis
-            $validated['jam_masuk'] = $request->jam_masuk ? $request->jam_masuk . ':00' : now()->format('H:i:s');
-            
-            // Jika siswa sekalian mengisi jam pulang di waktu yang sama
-            if ($request->jam_pulang) {
-                $validated['jam_pulang'] = $request->jam_pulang . ':00';
+        $validated = $request->validate([
+            'status' => 'required|in:hadir,izin,sakit',
+            'latitude' => 'nullable|numeric|between:-90,90',
+            'longitude' => 'nullable|numeric|between:-180,180',
+            'accuracy' => 'nullable|numeric',
+            'keterangan' => 'nullable|string|max:500',
+            'bukti_foto' => 'required|image|max:2048',
+        ]);
+
+        $jarakMeter = null;
+        if ($validated['status'] === 'hadir' && $penempatan->industri) {
+            $requiresGeofence = $penempatan->industri->latitude !== null || $penempatan->industri->locations->isNotEmpty();
+            if ($requiresGeofence) {
+                if (!$request->filled('latitude') || !$request->filled('longitude')) {
+                    return redirect()->back()->with('error', 'Izin lokasi GPS browser wajib diaktifkan untuk presensi Hadir, atau gunakan Aplikasi Mobile Prakerin.');
+                }
+                $geofence = GeofenceService::checkGeofence(
+                    $penempatan->industri,
+                    (float) $request->latitude,
+                    (float) $request->longitude
+                );
+                if (!$geofence['is_within_radius']) {
+                    return redirect()->back()->with('error', "Presensi ditolak: Anda berada di luar radius industri ({$geofence['nearest_distance_meters']}m, maks {$geofence['allowed_radius']}m).");
+                }
+                $jarakMeter = (float) $geofence['nearest_distance_meters'];
             }
         }
 
-        if ($request->hasFile('bukti_foto')) {
-            $validated['bukti_foto'] = $request->file('bukti_foto')->store('absensi', 'public');
-        }
+        // Simpan Absen Masuk dengan waktu server murni (tanpa input jam manual dari klien)
+        $record = [
+            'siswa_id' => $siswaId,
+            'penempatan_magang_id' => $penempatan->id,
+            'tanggal' => $tanggalHariIni,
+            'status' => $validated['status'],
+            'keterangan' => $validated['keterangan'] ?? null,
+            'jam_masuk' => $validated['status'] === 'hadir' ? now()->format('H:i:s') : null,
+            'latitude' => $request->filled('latitude') ? (float) $request->latitude : null,
+            'longitude' => $request->filled('longitude') ? (float) $request->longitude : null,
+            'gps_accuracy' => $request->filled('accuracy') ? (float) $request->accuracy : null,
+            'jarak_meter' => $jarakMeter,
+            'bukti_foto' => $request->file('bukti_foto')->store('absensi/' . date('Y-m'), 'public'),
+        ];
 
-        \App\Models\Absensi::create($validated);
+        \App\Models\Absensi::create($record);
 
         return redirect()->back()->with('success', 'Presensi berhasil disimpan!');
     }
@@ -281,16 +325,22 @@ class LaporanController extends Controller
             $fotoPath = $request->file('bukti_foto')->store('jurnal/' . date('Y-m'), 'public');
         }
 
-        JurnalHarian::create([
+        $jurnal = JurnalHarian::create([
             'siswa_id' => $siswaId,
-            'penempatan_magang_id' => $penempatan->id ?? null,
+            'penempatan_magang_id' => $penempatan->id,
             'tanggal' => $request->tanggal,
             'minggu_ke' => $request->minggu_ke,
             'kegiatan' => $request->kegiatan,
             'durasi_jam' => $request->durasi_jam,
-            'bukti_foto' => $fotoPath,
-            'status' => 'disetujui',
+            'status' => 'pending',
         ]);
+
+        if ($fotoPath) {
+            JurnalFoto::create([
+                'jurnal_harian_id' => $jurnal->id,
+                'file_path' => $fotoPath,
+            ]);
+        }
 
         // Buat notifikasi
         Notifikasi::create([

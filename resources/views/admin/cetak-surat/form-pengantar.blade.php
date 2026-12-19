@@ -64,16 +64,13 @@
                                 </option>
                             @endforeach
                         </select>
-                        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-gray-550">
-                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-                        </div>
                     </div>
                 </div>
 
                 <!-- Wrapper Jurusan / Kelas -->
                 <div id="wrapper-jurusan-kelas" class="space-y-3 hidden">
                     <div class="relative">
-                        <select id="select_jurusan_kelas" onchange="updateHiddenValue()" class="appearance-none w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 text-sm outline-none text-gray-700 font-semibold cursor-pointer">
+                        <select id="select_jurusan_kelas" onchange="updateHiddenValue()" class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 text-sm outline-none text-gray-700 font-semibold cursor-pointer">
                             <option value="all" style="font-weight: bold; color: #2563eb;">-- PILIH SEMUA JURUSAN & KELAS --</option>
                             <optgroup label="Berdasarkan Jurusan">
                                 @foreach($jurusans as $j)
@@ -90,9 +87,6 @@
                                 @endforeach
                             </optgroup>
                         </select>
-                        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-gray-550">
-                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-                        </div>
                     </div>
                 </div>
             </div>

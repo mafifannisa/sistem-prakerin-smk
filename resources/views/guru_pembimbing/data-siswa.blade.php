@@ -25,7 +25,7 @@
                         <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase">Perusahaan Mitra</th>
                         <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase">Kontak Siswa</th>
                         <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase">Nama & Kontak Wali</th>
-                        <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase">Alamat</th>
+                        <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase">Perangkat Mobile</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 text-sm">
@@ -52,8 +52,23 @@
                                 <div class="font-medium text-gray-700">{{ $placement->siswa->nama_wali ?? '-' }}</div>
                                 <div class="text-xs text-gray-400">WA: {{ $placement->siswa->no_wa_wali ?? '-' }}</div>
                             </td>
-                            <td class="px-6 py-4 text-gray-600 max-w-xs truncate" title="{{ $placement->siswa->alamat }}">
-                                {{ $placement->siswa->alamat ?? '-' }}
+                            <td class="px-6 py-4">
+                                <div class="flex flex-col gap-1.5 items-start">
+                                    @if($placement->siswa->device_id)
+                                        <span class="px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-md text-xs font-semibold">
+                                            📱 {{ $placement->siswa->device_model ?: 'Terikat' }}
+                                        </span>
+                                        <form action="{{ route('guru_pembimbing.data-siswa.reset-device', $placement->siswa->id) }}" method="POST"
+                                              onsubmit="return confirm('Reset ikatan perangkat HP untuk {{ addslashes($placement->siswa->nama) }}?')">
+                                            @csrf
+                                            <button type="submit" class="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-bold rounded-lg transition">
+                                                🔄 Reset Perangkat
+                                            </button>
+                                        </form>
+                                    @else
+                                        <span class="text-xs text-gray-400">Belum login mobile</span>
+                                    @endif
+                                </div>
                             </td>
                         </tr>
                     @empty

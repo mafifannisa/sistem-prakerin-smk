@@ -117,6 +117,18 @@
                                     <div>
                                         <p class="font-semibold text-gray-800 text-sm">{{ $siswa->nama }}</p>
                                         <p class="text-xs text-gray-500">{{ $siswa->nisn }}</p>
+                                        <div class="flex flex-wrap gap-1 mt-1">
+                                            @if($siswa->device_id)
+                                                <span class="px-1.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded text-[10px] font-semibold" title="Device ID: {{ $siswa->device_id }}">
+                                                    📱 {{ \Illuminate\Support\Str::limit($siswa->device_model ?: 'Device Terikat', 16) }}
+                                                </span>
+                                            @endif
+                                            @if($siswa->is_face_enrolled)
+                                                <span class="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[10px] font-semibold">
+                                                    🙂 Wajah Aktif
+                                                </span>
+                                            @endif
+                                        </div>
                                     </div>
                                 </div>
                             </td>
@@ -172,10 +184,22 @@
                                     class="px-3 py-1 bg-blue-100 hover:bg-blue-200 text-blue-700 text-xs font-semibold rounded-lg transition">
                                         Edit
                                     </button>
-                                    <button onclick="deleteSiswa({{ $siswa->id }}, '{{ $siswa->nama }}')" 
+                                    <button onclick="deleteSiswa({{ $siswa->id }}, '{{ addslashes($siswa->nama) }}')" 
                                             class="px-3 py-1 bg-red-100 hover:bg-red-200 text-red-700 text-xs font-semibold rounded-lg transition">
                                         Hapus
                                     </button>
+                                    @if($siswa->device_id || $siswa->is_face_enrolled)
+                                        <form action="{{ route('admin.data-siswa.reset-device', $siswa->id) }}" method="POST" class="inline"
+                                              onsubmit="return confirm('Reset ikatan perangkat HP (dan biometrik wajah) untuk {{ addslashes($siswa->nama) }}?')">
+                                            @csrf
+                                            <input type="hidden" name="reset_face" value="1">
+                                            <button type="submit"
+                                                    class="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-semibold rounded-lg transition"
+                                                    title="Reset Device Binding & Wajah">
+                                                Reset HP
+                                            </button>
+                                        </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -7,6 +8,8 @@ class StorageService {
   static final StorageService _instance = StorageService._internal();
   factory StorageService() => _instance;
   StorageService._internal();
+
+  static const String _keyJournalDrafts = 'offline_journal_drafts';
 
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
   late SharedPreferences _prefs;
@@ -47,5 +50,31 @@ class StorageService {
 
   String? getUserRaw() {
     return _prefs.getString(AppConstants.keyUser);
+  }
+
+  // Offline Journal Drafts Caching (FR-JRN-04)
+  List<Map<String, dynamic>> getJournalDrafts() {
+    final raw = _prefs.getString(_keyJournalDrafts);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> addJournalDraft(Map<String, dynamic> draft) async {
+    final drafts = getJournalDrafts();
+    drafts.insert(0, draft);
+    await _prefs.setString(_keyJournalDrafts, jsonEncode(drafts));
+  }
+
+  Future<void> removeJournalDraftAt(int index) async {
+    final drafts = getJournalDrafts();
+    if (index >= 0 && index < drafts.length) {
+      drafts.removeAt(index);
+      await _prefs.setString(_keyJournalDrafts, jsonEncode(drafts));
+    }
   }
 }

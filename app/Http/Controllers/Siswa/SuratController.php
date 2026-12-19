@@ -148,6 +148,42 @@ public function downloadBukuPanduan()
         return '421/SMK.3-TUBAN/' . $random . '/' . $bulan . '/' . $tahun;
     }
 
+    /**
+     * Periksa apakah penempatan magang siswa berhak mengunduh sertifikat.
+     * Sertifikat hanya tersedia jika sudah diterbitkan Admin (status issued)
+     * atau magang berstatus completed dengan nilai lengkap & laporan PKL disetujui.
+     */
+    private function isEligibleForSertifikat(?PenempatanMagang $penempatan): bool
+    {
+        if (!$penempatan) {
+            return false;
+        }
+
+        if ($penempatan->sertifikat && $penempatan->sertifikat->status === 'issued') {
+            return true;
+        }
+
+        if ($penempatan->status !== 'completed' || !$penempatan->nilai) {
+            return false;
+        }
+
+        $nilai = $penempatan->nilai;
+        $nilaiLengkap = !is_null($nilai->nilai_sikap)
+            && !is_null($nilai->nilai_keterampilan)
+            && !is_null($nilai->nilai_pengetahuan)
+            && !is_null($nilai->nilai_1)
+            && !is_null($nilai->nilai_2)
+            && !is_null($nilai->nilai_3);
+
+        if (!$nilaiLengkap) {
+            return false;
+        }
+
+        return LaporanPKL::where('siswa_id', $penempatan->siswa_id)
+            ->where('status', 'disetujui')
+            ->exists();
+    }
+
     // Halaman Download Sertifikat
     public function downloadSertifikat()
     {
@@ -159,12 +195,7 @@ public function downloadBukuPanduan()
         }
         
         $penempatan = $siswa->penempatanMagangs->first();
-
-        // Cek apakah siswa memiliki penempatan magang
-        $bolehDownload = false;
-        if ($penempatan) {
-            $bolehDownload = true;
-        }
+        $bolehDownload = $this->isEligibleForSertifikat($penempatan);
         
         return view('siswa.download-sertifikat', compact('siswa', 'penempatan', 'bolehDownload'));
     }
@@ -181,13 +212,8 @@ public function downloadBukuPanduan()
         
         $penempatan = $siswa->penempatanMagangs->first();
         
-        $bolehDownload = false;
-        if ($penempatan) {
-            $bolehDownload = true;
-        }
-        
-        if (!$bolehDownload) {
-            return redirect()->back()->with('error', 'Sertifikat belum tersedia! Persyaratan belum terpenuhi.');
+        if (!$this->isEligibleForSertifikat($penempatan)) {
+            return redirect()->back()->with('error', 'Sertifikat belum tersedia! Persyaratan magang, nilai, atau penerbitan sertifikat belum terpenuhi.');
         }
         
         if ($penempatan && $penempatan->sertifikat && $penempatan->sertifikat->file_path) {
@@ -203,9 +229,61 @@ public function downloadBukuPanduan()
         return $pdf->download('Sertifikat_Prakerin_' . $siswa->nisn . '.pdf');
     }
 
-    public function publicDownloadSertifikat($id)
+    public function kirimEmailSertifikat(Request $request)
     {
+        $request->validate([
+            'email' => 'nullable|email',
+        ]);
+
+        $siswaId = session('siswa_id');
+        $siswa = Siswa::with(['jurusan', 'penempatanMagangs.industri', 'penempatanMagangs.nilai', 'penempatanMagangs.sertifikat'])->find($siswaId);
+
+        if (!$siswa) {
+            return redirect()->back()->with('error', 'Data siswa tidak ditemukan!');
+        }
+
+        $penempatan = $siswa->penempatanMagangs->first();
+        if (!$this->isEligibleForSertifikat($penempatan)) {
+            return redirect()->back()->with('error', 'Sertifikat belum tersedia untuk dikirim via email.');
+        }
+
+        $targetEmail = $request->input('email', $siswa->email);
+        if (empty($targetEmail)) {
+            return redirect()->back()->with('error', 'Alamat email siswa belum terdaftar.');
+        }
+
+        $signedUrl = \Illuminate\Support\Facades\URL::temporarySignedRoute(
+            'sertifikat.public-download',
+            now()->addDays(7),
+            ['id' => $penempatan->id]
+        );
+
+        try {
+            \Illuminate\Support\Facades\Mail::raw(
+                "Halo {$siswa->nama},\n\nSelamat telah menyelesaikan Praktik Kerja Industri (Prakerin) SMK Negeri 3 Tuban.\nUnduh sertifikat resmi Anda melalui tautan aman berikut (berlaku 7 hari):\n{$signedUrl}\n\nSalam,\nPanitia Prakerin SMK Negeri 3 Tuban",
+                function ($message) use ($targetEmail, $siswa) {
+                    $message->to($targetEmail)
+                        ->subject('Sertifikat Prakerin - ' . $siswa->nama);
+                }
+            );
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', 'Gagal mengirim email sertifikat. Pastikan konfigurasi email server aktif.');
+        }
+
+        return redirect()->back()->with('success', 'Tautan unduhan sertifikat berhasil dikirim ke ' . $targetEmail . '!');
+    }
+
+    public function publicDownloadSertifikat(Request $request, $id)
+    {
+        if (!$request->hasValidSignature()) {
+            abort(403, 'Tautan sertifikat tidak valid atau telah kedaluwarsa.');
+        }
+
         $penempatan = PenempatanMagang::with(['siswa.jurusan', 'industri', 'nilai', 'sertifikat'])->findOrFail($id);
+
+        if (!$this->isEligibleForSertifikat($penempatan)) {
+            abort(403, 'Sertifikat belum diterbitkan.');
+        }
         
         if ($penempatan->sertifikat && $penempatan->sertifikat->file_path) {
             $savedPath = storage_path('app/public/' . $penempatan->sertifikat->file_path);

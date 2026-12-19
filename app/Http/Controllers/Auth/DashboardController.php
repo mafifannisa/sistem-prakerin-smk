@@ -258,6 +258,31 @@ class DashboardController extends Controller
         return redirect()->back()->with('success', 'Data siswa berhasil dihapus!');
     }
 
+    public function resetDeviceSiswa(Request $request, $id)
+    {
+        $siswa = \App\Models\Siswa::findOrFail($id);
+
+        $updates = [
+            'device_id' => null,
+            'device_model' => null,
+            'fcm_token' => null,
+        ];
+
+        if ($request->boolean('reset_face')) {
+            if ($siswa->foto_master_wajah && \Illuminate\Support\Facades\Storage::disk('public')->exists($siswa->foto_master_wajah)) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($siswa->foto_master_wajah);
+            }
+            $updates['is_face_enrolled'] = false;
+            $updates['foto_master_wajah'] = null;
+            $updates['face_embedding_json'] = null;
+        }
+
+        $siswa->update($updates);
+        $siswa->tokens()->delete();
+
+        return redirect()->back()->with('success', "Ikatan perangkat untuk {$siswa->nama} berhasil di-reset. Siswa dapat login kembali di perangkat baru.");
+    }
+
     public function importSiswa(Request $request)
     {
         // 1. Validasi
@@ -362,7 +387,7 @@ class DashboardController extends Controller
     // ==================== DATA INDUSTRI ====================
     public function dataIndustri(Request $request)
     {
-        $query = \App\Models\Industri::query();
+        $query = \App\Models\Industri::with('locations');
         
         if ($request->has('search') && $request->search != '') {
             $search = $request->search;
@@ -413,6 +438,31 @@ class DashboardController extends Controller
         return redirect()->back()->with('success', 'Data industri berhasil ditambahkan!');
     }
 
+    public function storeIndustriLocation(Request $request, $id)
+    {
+        $industri = \App\Models\Industri::findOrFail($id);
+
+        $validated = $request->validate([
+            'nama_lokasi' => 'required|string|max:150',
+            'latitude' => 'required|numeric|between:-90,90',
+            'longitude' => 'required|numeric|between:-180,180',
+            'radius_meter' => 'required|integer|min:30|max:5000',
+        ]);
+
+        $industri->locations()->create($validated);
+
+        return redirect()->back()->with('success', "Sub-zona '{$validated['nama_lokasi']}' berhasil ditambahkan ke {$industri->nama_industri}!");
+    }
+
+    public function deleteIndustriLocation($locationId)
+    {
+        $location = \App\Models\IndustriLocation::findOrFail($locationId);
+        $nama = $location->nama_lokasi;
+        $location->delete();
+
+        return redirect()->back()->with('success', "Sub-zona '{$nama}' berhasil dihapus!");
+    }
+
     public function updateIndustri(Request $request, $id)
     {
         $industri = \App\Models\Industri::findOrFail($id);
@@ -457,19 +507,60 @@ class DashboardController extends Controller
     // ==================== DATA JURUSAN ====================
     public function dataJurusan(Request $request)
     {
-        $query = \App\Models\Jurusan::query();
+        $query = \App\Models\Jurusan::with('kepalaJurusanGuru');
         
         if ($request->has('search') && $request->search != '') {
             $search = $request->search;
             $query->where(function($q) use ($search) {
                 $q->where('nama_jurusan', 'like', "%{$search}%")
-                  ->orWhere('kode_jurusan', 'like', "%{$search}%");
+                  ->orWhere('kode_jurusan', 'like', "%{$search}%")
+                  ->orWhere('kepala_jurusan', 'like', "%{$search}%");
             });
         }
         
         $jurusans = $query->latest()->paginate(10);
+        $gurus = \App\Models\Guru::where('is_active', true)->orderBy('nama')->get();
         
-        return view('admin.data-jurusan', compact('jurusans'));
+        return view('admin.data-jurusan', compact('jurusans', 'gurus'));
+    }
+
+    private function syncKepalaJurusanAssignment(\App\Models\Jurusan $jurusan, ?int $guruId): void
+    {
+        // Kembalikan guru kepala_jurusan lama di jurusan ini menjadi guru_pembimbing
+        $oldKajurs = \App\Models\Guru::with('user')
+            ->where('jurusan_id', $jurusan->id)
+            ->where('jabatan', 'kepala_jurusan')
+            ->when($guruId, fn($q) => $q->where('id', '!=', $guruId))
+            ->get();
+
+        foreach ($oldKajurs as $old) {
+            $old->update(['jabatan' => 'guru_pembimbing']);
+            if ($old->user && $old->user->role === 'kepala_jurusan') {
+                $old->user->update(['role' => 'guru_pembimbing']);
+            }
+        }
+
+        if ($guruId) {
+            $newKajur = \App\Models\Guru::with('user')->find($guruId);
+            if ($newKajur) {
+                // Jika guru ini sebelumnya menjadi Kajur di jurusan lain, kosongkan nama kepala_jurusan di jurusan lama tersebut
+                if ($newKajur->jurusan_id && $newKajur->jurusan_id !== $jurusan->id && $newKajur->jabatan === 'kepala_jurusan') {
+                    \App\Models\Jurusan::where('id', $newKajur->jurusan_id)
+                        ->update(['kepala_jurusan' => null]);
+                }
+
+                $newKajur->update([
+                    'jurusan_id' => $jurusan->id,
+                    'jabatan' => 'kepala_jurusan',
+                ]);
+                if ($newKajur->user) {
+                    $newKajur->user->update(['role' => 'kepala_jurusan']);
+                }
+                $jurusan->update(['kepala_jurusan' => $newKajur->nama]);
+            }
+        } else {
+            $jurusan->update(['kepala_jurusan' => null]);
+        }
     }
 
     public function storeJurusan(Request $request)
@@ -477,12 +568,22 @@ class DashboardController extends Controller
         $validated = $request->validate([
             'kode_jurusan' => 'required|string|unique:jurusans,kode_jurusan',
             'nama_jurusan' => 'required|string|max:255',
+            'kepala_jurusan_guru_id' => 'nullable|exists:gurus,id',
             'kepala_jurusan' => 'nullable|string|max:255',
             'deskripsi' => 'nullable|string',
             'is_active' => 'nullable|boolean',
         ]);
-        
-        \App\Models\Jurusan::create($validated);
+
+        $validated['is_active'] = $request->boolean('is_active');
+        $guruId = $request->filled('kepala_jurusan_guru_id') ? (int) $request->kepala_jurusan_guru_id : null;
+        unset($validated['kepala_jurusan_guru_id']);
+
+        \DB::transaction(function () use ($validated, $guruId, $request) {
+            $jurusan = \App\Models\Jurusan::create($validated);
+            if ($guruId || $request->has('kepala_jurusan_guru_id')) {
+                $this->syncKepalaJurusanAssignment($jurusan, $guruId);
+            }
+        });
         
         return redirect()->back()->with('success', 'Data jurusan berhasil ditambahkan!');
     }
@@ -494,12 +595,22 @@ class DashboardController extends Controller
         $validated = $request->validate([
             'kode_jurusan' => 'required|string|unique:jurusans,kode_jurusan,' . $id,
             'nama_jurusan' => 'required|string|max:255',
+            'kepala_jurusan_guru_id' => 'nullable|exists:gurus,id',
             'kepala_jurusan' => 'nullable|string|max:255',
             'deskripsi' => 'nullable|string',
             'is_active' => 'nullable|boolean',
         ]);
-        
-        $jurusan->update($validated);
+
+        $validated['is_active'] = $request->boolean('is_active');
+        $guruId = $request->filled('kepala_jurusan_guru_id') ? (int) $request->kepala_jurusan_guru_id : null;
+        unset($validated['kepala_jurusan_guru_id']);
+
+        \DB::transaction(function () use ($jurusan, $validated, $guruId, $request) {
+            $jurusan->update($validated);
+            if ($guruId || $request->has('kepala_jurusan_guru_id')) {
+                $this->syncKepalaJurusanAssignment($jurusan, $guruId);
+            }
+        });
         
         return redirect()->back()->with('success', 'Data jurusan berhasil diupdate!');
     }
@@ -2378,6 +2489,11 @@ class DashboardController extends Controller
                 'jabatan' => $request->jabatan,
                 'is_active' => 1,
             ]);
+
+            if ($request->jabatan === 'kepala_jurusan' && $request->filled('jurusan_id')) {
+                \App\Models\Jurusan::where('id', $request->jurusan_id)
+                    ->update(['kepala_jurusan' => $request->nama]);
+            }
         });
 
         return redirect()->back()->with('success', 'Data guru berhasil ditambahkan.');
@@ -2423,6 +2539,11 @@ class DashboardController extends Controller
                 'no_telp' => $request->no_telp,
                 'jabatan' => $request->jabatan,
             ]);
+
+            if ($request->jabatan === 'kepala_jurusan' && $request->filled('jurusan_id')) {
+                \App\Models\Jurusan::where('id', $request->jurusan_id)
+                    ->update(['kepala_jurusan' => $request->nama]);
+            }
         });
 
         return redirect()->back()->with('success', 'Data guru berhasil diperbarui.');

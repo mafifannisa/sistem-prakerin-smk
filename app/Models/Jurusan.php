@@ -27,6 +27,18 @@ class Jurusan extends Model
         return $this->hasMany(Siswa::class);
     }
 
+    // Relasi: Jurusan punya banyak guru
+    public function gurus()
+    {
+        return $this->hasMany(Guru::class, 'jurusan_id');
+    }
+
+    // Relasi: Guru yang menjabat sebagai Kepala Jurusan pada jurusan ini
+    public function kepalaJurusanGuru()
+    {
+        return $this->hasOne(Guru::class, 'jurusan_id')->where('jabatan', 'kepala_jurusan');
+    }
+
     // Relasi: Jurusan punya banyak template_surat
     public function templateSurats()
     {

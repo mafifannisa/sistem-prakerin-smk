@@ -16,6 +16,7 @@ Route::prefix('v1')->group(function () {
 
     // ==================== AUTH PUBLIC ====================
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/auth/staff-login', [AuthController::class, 'staffLogin'])->middleware('throttle:10,1');
 
     // ==================== SISWA PROTECTED ROUTES ====================
     Route::middleware(['auth:sanctum'])->group(function () {

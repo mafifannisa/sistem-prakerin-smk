@@ -404,6 +404,7 @@
 
     @yield('modals')
     @stack('modals')
+    @include('components.custom-select', ['theme' => 'blue'])
     @stack('scripts')
 </body>
 </html>

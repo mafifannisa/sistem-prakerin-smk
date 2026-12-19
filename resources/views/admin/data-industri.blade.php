@@ -109,9 +109,21 @@
                             <td class="px-4 py-4">
                                 <div>
                                     <p class="font-semibold text-gray-800 text-sm">{{ $industri->nama_industri }}</p>
-                                    @if($industri->kategori)
-                                        <span class="inline-block mt-1 px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded">{{ $industri->kategori }}</span>
-                                    @endif
+                                    <div class="flex flex-wrap gap-1 mt-1">
+                                        @if($industri->kategori)
+                                            <span class="inline-block px-2 py-0.5 bg-blue-100 text-blue-700 text-xs rounded">{{ $industri->kategori }}</span>
+                                        @endif
+                                        @if($industri->latitude !== null && $industri->longitude !== null)
+                                            <span class="inline-block px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] rounded font-medium">
+                                                📍 Radius {{ $industri->radius_toleransi_meter ?? 300 }}m
+                                            </span>
+                                        @endif
+                                        @if($industri->locations->isNotEmpty())
+                                            <span class="inline-block px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] rounded font-semibold">
+                                                +{{ $industri->locations->count() }} Sub-Zona
+                                            </span>
+                                        @endif
+                                    </div>
                                 </div>
                             </td>
 
@@ -188,7 +200,12 @@
                                     class="px-3 py-1 bg-blue-100 hover:bg-blue-200 text-blue-700 text-xs font-semibold rounded-lg transition">
                                         Edit
                                     </button>
-                                    <button onclick="deleteIndustri({{ $industri->id }}, '{{ $industri->nama_industri }}')" 
+                                    <button onclick="openLocationsModal({{ $industri->id }}, '{{ addslashes($industri->nama_industri) }}', {{ json_encode($industri->locations) }})"
+                                            class="px-3 py-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-xs font-semibold rounded-lg transition"
+                                            title="Kelola Multi-Zona Geofencing (Pos/Gedung Tambahan)">
+                                        Zona GPS
+                                    </button>
+                                    <button onclick="deleteIndustri({{ $industri->id }}, '{{ addslashes($industri->nama_industri) }}')" 
                                             class="px-3 py-1 bg-red-100 hover:bg-red-200 text-red-700 text-xs font-semibold rounded-lg transition">
                                         Hapus
                                     </button>
@@ -438,6 +455,56 @@
     </div>
 </div>
 
+<!-- Modal Multi-Zona Geofencing Industri -->
+<div id="locationsModal" class="fixed inset-0 z-[110] hidden bg-gray-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden border border-gray-100 my-auto">
+        <div class="px-6 py-4 border-b border-gray-100 bg-gradient-to-r from-emerald-50 to-white flex items-center justify-between">
+            <div>
+                <h3 class="text-lg font-black text-gray-800">Multi-Zona Geofencing</h3>
+                <p id="locationsModalSubtitle" class="text-xs text-gray-500 font-medium"></p>
+            </div>
+            <button type="button" onclick="closeLocationsModal()" class="w-8 h-8 rounded-full bg-white border border-gray-200 text-gray-500 hover:bg-gray-100 flex items-center justify-center">✕</button>
+        </div>
+        <div class="p-6 space-y-5">
+            <div>
+                <h4 class="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">Daftar Sub-Zona / Pos Gedung Tambahan</h4>
+                <div id="locationsListContainer" class="space-y-2 max-h-48 overflow-y-auto"></div>
+            </div>
+            <form id="addLocationForm" method="POST" class="bg-gray-50 p-4 rounded-2xl border border-gray-200 space-y-3">
+                @csrf
+                <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-700">Tambah Sub-Zona Baru</h4>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-bold text-gray-700 mb-1">Nama Pos / Gedung / Plant *</label>
+                        <input type="text" name="nama_lokasi" required placeholder="Contoh: Plant II Bengkel Mesin / Pos Timur"
+                               class="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">Latitude *</label>
+                        <input type="number" step="any" name="latitude" id="zone_lat" required placeholder="-6.896100"
+                               class="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">Longitude *</label>
+                        <input type="number" step="any" name="longitude" id="zone_lng" required placeholder="112.060200"
+                               class="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">Radius Toleransi (Meter) *</label>
+                        <input type="number" name="radius_meter" required value="300" min="30" max="5000"
+                               class="w-full px-3 py-2 bg-white border border-gray-300 rounded-xl text-sm">
+                    </div>
+                    <div class="flex items-end">
+                        <button type="submit" class="w-full py-2 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition">
+                            + Simpan Sub-Zona
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
 function openModal() {
     const modal = document.getElementById('industriModal');
@@ -560,6 +627,43 @@ function deleteIndustri(id, nama) {
         document.body.appendChild(form);
         form.submit();
     }
+}
+
+function openLocationsModal(industriId, namaIndustri, locations) {
+    const modal = document.getElementById('locationsModal');
+    document.getElementById('locationsModalSubtitle').textContent = namaIndustri;
+    document.getElementById('addLocationForm').action = "{{ route('admin.data-industri.locations.store', ':id') }}".replace(':id', industriId);
+
+    const container = document.getElementById('locationsListContainer');
+    container.innerHTML = '';
+
+    if (!locations || locations.length === 0) {
+        container.innerHTML = '<p class="text-xs text-gray-400 italic py-2">Belum ada sub-zona tambahan. Presensi menggunakan titik koordinat pusat industri.</p>';
+    } else {
+        locations.forEach(function (loc) {
+            const deleteUrl = "{{ route('admin.data-industri.locations.delete', ':id') }}".replace(':id', loc.id);
+            const item = document.createElement('div');
+            item.className = 'flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs';
+            item.innerHTML = `
+                <div>
+                    <p class="font-bold text-gray-800">${loc.nama_lokasi}</p>
+                    <p class="text-gray-500">Lat: ${loc.latitude}, Lng: ${loc.longitude} • Radius: <strong>${loc.radius_meter}m</strong></p>
+                </div>
+                <form method="POST" action="${deleteUrl}" onsubmit="return confirm('Hapus sub-zona ini?')">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-600 font-bold rounded-lg">Hapus</button>
+                </form>
+            `;
+            container.appendChild(item);
+        });
+    }
+
+    modal.classList.remove('hidden');
+}
+
+function closeLocationsModal() {
+    document.getElementById('locationsModal').classList.add('hidden');
 }
 
 document.getElementById('industriModal').addEventListener('click', function(e) {

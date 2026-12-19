@@ -97,7 +97,21 @@
                                 <p class="font-semibold text-gray-800 text-sm">{{ $jurusan->nama_jurusan }}</p>
                             </td>
                             <td class="px-6 py-4 text-sm text-gray-600">
-                                {{ $jurusan->kepala_jurusan ?? '-' }}
+                                @php
+                                    $kajurGuru = $jurusan->kepalaJurusanGuru
+                                        ?? $gurus->firstWhere('nama', $jurusan->kepala_jurusan);
+                                    $kajurNama = $kajurGuru->nama ?? $jurusan->kepala_jurusan;
+                                @endphp
+                                @if($kajurNama)
+                                    <div class="flex flex-col">
+                                        <span class="font-semibold text-gray-800">{{ $kajurNama }}</span>
+                                        @if($kajurGuru && $kajurGuru->nip)
+                                            <span class="text-xs text-gray-400">NIP. {{ $kajurGuru->nip }}</span>
+                                        @endif
+                                    </div>
+                                @else
+                                    <span class="text-gray-400 italic">Belum ditentukan</span>
+                                @endif
                             </td>
                             <td class="px-6 py-4 text-sm text-gray-600 max-w-xs truncate">
                                 {{ $jurusan->deskripsi ?? '-' }}
@@ -115,11 +129,11 @@
                             </td>
                             <td class="px-6 py-4">
                                 <div class="flex items-center justify-center gap-2">
-                                    <button onclick="editJurusan({{ $jurusan->id }}, '{{ $jurusan->kode_jurusan }}', '{{ $jurusan->nama_jurusan }}', '{{ $jurusan->kepala_jurusan }}', '{{ $jurusan->deskripsi }}', {{ $jurusan->is_active }})" 
+                                    <button onclick='editJurusan(@json($jurusan->id), @json($jurusan->kode_jurusan), @json($jurusan->nama_jurusan), @json($kajurGuru?->id ?? ""), @json($jurusan->deskripsi ?? ""), {{ $jurusan->is_active ? 1 : 0 }})' 
                                             class="px-3 py-1 bg-blue-100 hover:bg-blue-200 text-blue-700 text-xs font-semibold rounded-lg transition">
                                         Edit
                                     </button>
-                                    <button onclick="deleteJurusan({{ $jurusan->id }}, '{{ $jurusan->nama_jurusan }}')" 
+                                    <button onclick='deleteJurusan(@json($jurusan->id), @json($jurusan->nama_jurusan))' 
                                             class="px-3 py-1 bg-red-100 hover:bg-red-200 text-red-700 text-xs font-semibold rounded-lg transition">
                                         Hapus
                                     </button>
@@ -189,9 +203,15 @@
 
                     <div>
                         <label class="block text-xs font-bold text-gray-700 mb-1">Kepala Jurusan</label>
-                        <input type="text" name="kepala_jurusan" id="kepala_jurusan" 
-                               placeholder="Nama kepala jurusan"
-                               class="w-full px-3.5 py-2.5 bg-gray-50/50 border border-gray-250 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm transition">
+                        <select name="kepala_jurusan_guru_id" id="kepala_jurusan_guru_id" data-searchable="true"
+                                class="w-full px-3.5 py-2.5 bg-white border border-gray-250 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-xs font-bold text-gray-800 transition">
+                            <option value="">-- Pilih dari Daftar Guru --</option>
+                            @foreach($gurus as $guru)
+                                <option value="{{ $guru->id }}">
+                                    {{ $guru->nama }}{{ $guru->nip ? ' (NIP. ' . $guru->nip . ')' : '' }}
+                                </option>
+                            @endforeach
+                        </select>
                     </div>
                 </div>
                 
@@ -249,6 +269,7 @@ function openModal() {
     }
     
     document.getElementById('jurusanForm').reset();
+    document.getElementById('kepala_jurusan_guru_id').value = '';
     document.getElementById('is_active').checked = true;
     document.getElementById('jurusanId').value = 'POST';
     document.getElementById('jurusanForm').action = "{{ route('admin.data-jurusan') }}";
@@ -261,7 +282,7 @@ function openModal() {
     }, 10);
 }
 
-function editJurusan(id, kode, nama, kepalaJurusan, deskripsi, isActive) {
+function editJurusan(id, kode, nama, kepalaJurusanGuruId, deskripsi, isActive) {
     const modal = document.getElementById('jurusanModal');
     const content = document.getElementById('jurusanModalContent');
     
@@ -274,7 +295,7 @@ function editJurusan(id, kode, nama, kepalaJurusan, deskripsi, isActive) {
     
     document.getElementById('kode_jurusan').value = kode;
     document.getElementById('nama_jurusan').value = nama;
-    document.getElementById('kepala_jurusan').value = kepalaJurusan || '';
+    document.getElementById('kepala_jurusan_guru_id').value = kepalaJurusanGuruId ? String(kepalaJurusanGuruId) : '';
     document.getElementById('deskripsi').value = deskripsi || '';
     document.getElementById('is_active').checked = isActive == 1;
     

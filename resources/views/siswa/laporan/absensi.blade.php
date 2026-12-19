@@ -97,11 +97,10 @@
                 <div>
                     <h3 class="font-bold text-gray-800 mb-2">Informasi Absensi</h3>
                     <ul class="text-sm text-gray-600 space-y-1">
-                        <li>• Isi absensi setiap hari setelah hadir di tempat magang</li>
-                        <li>• Upload foto selfie sebagai bukti kehadiran</li>
-                        <li>• Pilih status: Hadir, Izin, Sakit, atau Alpha</li>
-                        <li>• ⚠️ <strong class="text-red-600">Jika tidak mengisi absensi 1 hari, otomatis tercatat Alpha</strong></li>
-                        <li>• Tanggal absensi otomatis hari ini (tidak dapat diubah)</li>
+                        <li>• Isi absensi setiap hari saat berada di lokasi tempat magang (GPS browser wajib diizinkan untuk status Hadir)</li>
+                        <li>• Waktu masuk & pulang dicatat otomatis berdasarkan waktu server (anti-manipulasi jam)</li>
+                        <li>• Upload foto selfie / surat keterangan sebagai bukti</li>
+                        <li>• ⚠️ <strong class="text-red-600">Jika tidak mengisi absensi pada hari kerja, otomatis tercatat Alpha</strong></li>
                     </ul>
                 </div>
             </div>
@@ -120,30 +119,65 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                             </svg>
                         </div>
-                        <h3 class="font-bold text-gray-800 mb-2">Anda Sudah Absen Hari Ini</h3>
-                        <p class="text-sm text-gray-500">Terima kasih, absensi Anda sudah tercatat</p>
+                        <h3 class="font-bold text-gray-800 mb-2">Presensi Hari Ini Selesai</h3>
+                        <p class="text-sm text-gray-500">
+                            Status: <strong class="uppercase">{{ $absensiHariIni->status ?? '-' }}</strong>
+                            @if(!empty($absensiHariIni?->jam_masuk))
+                                • Masuk: <strong>{{ $absensiHariIni->jam_masuk }}</strong>
+                            @endif
+                            @if(!empty($absensiHariIni?->jam_pulang))
+                                • Pulang: <strong>{{ $absensiHariIni->jam_pulang }}</strong>
+                            @endif
+                        </p>
                     </div>
+                @elseif(!empty($menungguAbsenPulang))
+                    <div class="mb-6 bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-800">
+                        ✅ Anda sudah presensi masuk hari ini pada pukul <strong>{{ $absensiHariIni->jam_masuk }} WIB</strong>. Silakan tekan tombol di bawah saat jam pulang magang.
+                    </div>
+                    <form action="{{ route('siswa.laporan.absensi') }}" method="POST" enctype="multipart/form-data" class="space-y-4">
+                        @csrf
+                        <input type="hidden" name="latitude" id="gps_lat">
+                        <input type="hidden" name="longitude" id="gps_lng">
+                        <input type="hidden" name="accuracy" id="gps_acc">
+
+                        <div id="gpsStatusBanner" class="text-xs px-4 py-2.5 rounded-xl bg-gray-100 text-gray-600 font-medium">
+                            📡 Mendeteksi titik koordinat GPS perangkat...
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-2">
+                                Foto Bukti Pulang (Opsional)
+                            </label>
+                            <input type="file" name="bukti_foto" accept="image/*"
+                                   class="w-full px-4 py-2.5 border border-gray-300 rounded-xl text-sm">
+                        </div>
+
+                        <button type="submit"
+                                class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 px-4 rounded-xl transition duration-200">
+                            🏁 Catat Presensi Pulang Sekarang (Waktu Server)
+                        </button>
+                    </form>
                 @else
                     <form action="{{ route('siswa.laporan.absensi') }}" method="POST" enctype="multipart/form-data" class="space-y-4">
                         @csrf
+                        <input type="hidden" name="latitude" id="gps_lat">
+                        <input type="hidden" name="longitude" id="gps_lng">
+                        <input type="hidden" name="accuracy" id="gps_acc">
+
+                        <div id="gpsStatusBanner" class="text-xs px-4 py-2.5 rounded-xl bg-gray-100 text-gray-600 font-medium">
+                            📡 Mendeteksi titik koordinat GPS perangkat...
+                        </div>
                         
                         <!-- Tanggal (Read-Only) -->
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 mb-2">
-                                Tanggal Absensi *
+                                Tanggal & Jam Server
                             </label>
                             <div class="relative">
-                                <input type="date" name="tanggal" required 
-                                       value="{{ date('Y-m-d') }}"
-                                       readonly
+                                <input type="text" readonly
+                                       value="{{ now()->format('Y-m-d') }} (Jam dicatat otomatis dari server)"
                                        class="w-full px-4 py-3 bg-gray-100 border border-gray-300 rounded-xl text-gray-500 cursor-not-allowed">
-                                <div class="absolute right-4 top-1/2 transform -translate-y-1/2">
-                                    <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
-                                    </svg>
-                                </div>
                             </div>
-                            <p class="text-xs text-gray-500 mt-1">📅 Tanggal otomatis hari ini (tidak dapat diubah)</p>
                         </div>
                         
                         <!-- Status Kehadiran -->
@@ -154,45 +188,26 @@
                             <select name="status" required 
                                     class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
                                 <option value="">-- Pilih Status --</option>
-                                <option value="hadir">✅ Hadir</option>
+                                <option value="hadir">✅ Hadir (Validasi GPS Lokasi Magang)</option>
                                 <option value="izin">📋 Izin</option>
                                 <option value="sakit">🤒 Sakit</option>
-                                <option value="alpha">❌ Alpha</option>
                             </select>
-                        </div>
-                        
-                        <!-- Jam Masuk -->
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-2">
-                                Jam Masuk
-                            </label>
-                            <input type="time" name="jam_masuk" 
-                                   class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        </div>
-                        
-                        <!-- Jam Pulang -->
-                        <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-2">
-                                Jam Pulang
-                            </label>
-                            <input type="time" name="jam_pulang" 
-                                   class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
                         </div>
                         
                         <!-- Keterangan -->
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 mb-2">
-                                Keterangan (Opsional)
+                                Keterangan (Opsional / Wajib diisi untuk Izin & Sakit)
                             </label>
                             <textarea name="keterangan" rows="3" 
-                                      placeholder="Contoh: Hadir tepat waktu, atau alasan izin/sakit..."
+                                      placeholder="Contoh: Kegiatan hari ini, atau alasan izin/sakit..."
                                       class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
                         </div>
                         
                         <!-- Foto Bukti -->
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 mb-2">
-                                Foto Bukti Kehadiran *
+                                Foto Selfie / Surat Keterangan *
                             </label>
                             <div class="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:border-blue-500 transition">
                                 <input type="file" name="bukti_foto" accept="image/*" required 
@@ -213,7 +228,7 @@
                         <!-- Submit Button -->
                         <button type="submit" 
                                 class="w-full bg-blue-500 hover:bg-blue-600 text-white font-semibold py-3 px-4 rounded-xl transition duration-200">
-                            📤 Kirim Absensi
+                            📤 Kirim Presensi Masuk
                         </button>
                         
                         <p class="text-xs text-gray-500 text-center">
@@ -250,5 +265,34 @@ function previewImage(input) {
         preview.classList.add('hidden');
     }
 }
+
+document.addEventListener('DOMContentLoaded', function () {
+    const latInput = document.getElementById('gps_lat');
+    const lngInput = document.getElementById('gps_lng');
+    const accInput = document.getElementById('gps_acc');
+    const banner = document.getElementById('gpsStatusBanner');
+    if (!latInput || !banner) return;
+
+    if (!navigator.geolocation) {
+        banner.textContent = '⚠️ Browser Anda tidak mendukung GPS Geolocation. Gunakan Aplikasi Mobile Prakerin.';
+        banner.className = 'text-xs px-4 py-2.5 rounded-xl bg-red-50 text-red-700 font-medium';
+        return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+        function (pos) {
+            latInput.value = pos.coords.latitude;
+            lngInput.value = pos.coords.longitude;
+            accInput.value = pos.coords.accuracy;
+            banner.textContent = `✅ Lokasi GPS aktif (${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)} • Akurasi ±${Math.round(pos.coords.accuracy)}m)`;
+            banner.className = 'text-xs px-4 py-2.5 rounded-xl bg-emerald-50 text-emerald-700 font-medium';
+        },
+        function () {
+            banner.textContent = '⚠️ Izin lokasi GPS belum aktif. Untuk presensi Hadir wajib izinkan akses lokasi (Izin/Sakit tetap bisa dikirim).';
+            banner.className = 'text-xs px-4 py-2.5 rounded-xl bg-amber-50 text-amber-700 font-medium';
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+    );
+});
 </script>
 @endsection

@@ -78,6 +78,32 @@ class GuruPembimbingController extends Controller
         return view('guru_pembimbing.data-siswa', compact('placements'));
     }
 
+    public function resetDeviceSiswa(Request $request, $id)
+    {
+        $siswaIds = $this->getBimbinganPlacements()->pluck('siswa_id');
+        $siswa = Siswa::whereIn('id', $siswaIds)->findOrFail($id);
+
+        $updates = [
+            'device_id' => null,
+            'device_model' => null,
+            'fcm_token' => null,
+        ];
+
+        if ($request->boolean('reset_face')) {
+            if ($siswa->foto_master_wajah && \Illuminate\Support\Facades\Storage::disk('public')->exists($siswa->foto_master_wajah)) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($siswa->foto_master_wajah);
+            }
+            $updates['is_face_enrolled'] = false;
+            $updates['foto_master_wajah'] = null;
+            $updates['face_embedding_json'] = null;
+        }
+
+        $siswa->update($updates);
+        $siswa->tokens()->delete();
+
+        return redirect()->back()->with('success', "Ikatan perangkat siswa {$siswa->nama} berhasil di-reset.");
+    }
+
     public function rekapAbsen(Request $request)
     {
         $placements = $this->getBimbinganPlacements();

@@ -3,10 +3,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'core/config/app_theme.dart';
 import 'core/services/storage_service.dart';
-import 'features/auth/presentation/cubit/auth_cubit.dart';
 import 'features/attendance/presentation/cubit/attendance_cubit.dart';
-import 'features/journal/presentation/cubit/journal_cubit.dart';
+import 'features/auth/presentation/cubit/auth_cubit.dart';
+import 'features/auth/presentation/cubit/auth_state.dart';
+import 'features/auth/presentation/pages/face_enrollment_page.dart';
 import 'features/auth/presentation/pages/login_page.dart';
+import 'features/dashboard/presentation/pages/dashboard_page.dart';
+import 'features/journal/presentation/cubit/journal_cubit.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,7 +34,27 @@ class PrakerinMobileApp extends StatelessWidget {
         title: 'Prakerin SMKN 3 Tuban',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
-        home: const LoginPage(),
+        home: BlocBuilder<AuthCubit, AuthState>(
+          builder: (context, state) {
+            if (state is AuthInitial) {
+              return const Scaffold(
+                body: Center(
+                  child: CircularProgressIndicator(color: AppTheme.emerald),
+                ),
+              );
+            }
+            if (state is Authenticated) {
+              if (!state.user.isFaceEnrolled) {
+                return const FaceEnrollmentPage();
+              }
+              return DashboardPage(
+                user: state.user,
+                placement: state.placement,
+              );
+            }
+            return const LoginPage();
+          },
+        ),
       ),
     );
   }

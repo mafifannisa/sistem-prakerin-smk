@@ -37,24 +37,18 @@
                     
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4 shrink-0">
                         <div class="relative">
-                            <select id="filterStatus" onchange="applyFilters()" class="appearance-none w-full px-3 py-2.5 pr-8 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs outline-none text-gray-700 font-semibold cursor-pointer">
+                            <select id="filterStatus" onchange="applyFilters()" class="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs outline-none text-gray-700 font-semibold cursor-pointer">
                                 <option value="all">Semua Status</option>
                                 <option value="1">Sedang Magang Aktif</option>
                             </select>
-                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-500">
-                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-                            </div>
                         </div>
                         <div class="relative">
-                            <select id="filterJurusan" onchange="applyFilters()" class="appearance-none w-full px-3 py-2.5 pr-8 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs outline-none text-gray-700 font-semibold cursor-pointer">
+                            <select id="filterJurusan" onchange="applyFilters()" class="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs outline-none text-gray-700 font-semibold cursor-pointer">
                                 <option value="all">Semua Jurusan</option>
                                 @foreach($jurusans as $jur)
                                     <option value="{{ $jur->id }}">{{ $jur->kode_jurusan }} - {{ $jur->nama_jurusan }}</option>
                                 @endforeach
                             </select>
-                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-500">
-                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-                            </div>
                         </div>
                         <div>
                             <input type="text" id="filterSearch" onkeyup="applyFilters()" placeholder="Cari Nama/WA/Tempat Magang..." class="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 text-xs outline-none font-semibold">

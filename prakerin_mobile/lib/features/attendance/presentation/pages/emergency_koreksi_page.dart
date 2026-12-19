@@ -57,9 +57,9 @@ class _EmergencyKoreksiPageState extends State<EmergencyKoreksiPage> {
 
   void _submitKoreksi() {
     final alasan = _alasanController.text.trim();
-    if (alasan.isEmpty) {
+    if (alasan.length < 10) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Alasan kendala wajib diisi!')),
+        const SnackBar(content: Text('Alasan kendala wajib diisi minimal 10 karakter!')),
       );
       return;
     }
@@ -85,9 +85,15 @@ class _EmergencyKoreksiPageState extends State<EmergencyKoreksiPage> {
       body: BlocListener<AttendanceCubit, AttendanceState>(
         listener: (context, state) {
           if (state is AttendanceSuccess) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(state.message), backgroundColor: AppTheme.emerald),
+            );
             Navigator.pop(context);
           } else if (state is AttendanceFailure) {
             setState(() => _isSubmitting = false);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(state.error), backgroundColor: AppTheme.crimson),
+            );
           }
         },
         child: SingleChildScrollView(
@@ -130,7 +136,7 @@ class _EmergencyKoreksiPageState extends State<EmergencyKoreksiPage> {
                 items: const [
                   DropdownMenuItem(value: 'masuk', child: Text('Presensi Masuk')),
                   DropdownMenuItem(value: 'pulang', child: Text('Presensi Pulang')),
-                  DropdownMenuItem(value: 'penuh', child: Text('Masuk & Pulang Sekaligus')),
+                  DropdownMenuItem(value: 'masuk_pulang', child: Text('Masuk & Pulang Sekaligus')),
                 ],
                 onChanged: (val) {
                   if (val != null) setState(() => _jenisKoreksi = val);

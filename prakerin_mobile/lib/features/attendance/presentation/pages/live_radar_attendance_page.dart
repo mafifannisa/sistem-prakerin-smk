@@ -99,7 +99,7 @@ class _LiveRadarAttendancePageState extends State<LiveRadarAttendancePage> {
                           urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                           userAgentPackageName: 'com.smkn3tuban.prakerin_mobile',
                         ),
-                        // Geofence Circle Radius
+                        // Geofence Circle Radius (Pusat + Multi-Zone)
                         CircleLayer(
                           circles: [
                             CircleMarker(
@@ -109,6 +109,16 @@ class _LiveRadarAttendancePageState extends State<LiveRadarAttendancePage> {
                               color: AppTheme.emerald.withValues(alpha: 0.18),
                               borderColor: AppTheme.emerald,
                               borderStrokeWidth: 2,
+                            ),
+                            ...(widget.placement?.zones ?? []).map(
+                              (z) => CircleMarker(
+                                point: LatLng(z.latitude, z.longitude),
+                                radius: z.radiusMeter.toDouble(),
+                                useRadiusInMeter: true,
+                                color: AppTheme.indigo.withValues(alpha: 0.15),
+                                borderColor: AppTheme.indigo,
+                                borderStrokeWidth: 2,
+                              ),
                             ),
                           ],
                         ),
@@ -124,6 +134,22 @@ class _LiveRadarAttendancePageState extends State<LiveRadarAttendancePage> {
                                 Icons.business_rounded,
                                 color: AppTheme.primaryNavy,
                                 size: 36,
+                              ),
+                            ),
+                            // Sub-Zone Markers
+                            ...(widget.placement?.zones ?? []).map(
+                              (z) => Marker(
+                                point: LatLng(z.latitude, z.longitude),
+                                width: 40,
+                                height: 40,
+                                child: Tooltip(
+                                  message: '${z.namaLokasi} (${z.radiusMeter}m)',
+                                  child: const Icon(
+                                    Icons.location_city_rounded,
+                                    color: AppTheme.indigo,
+                                    size: 30,
+                                  ),
+                                ),
                               ),
                             ),
                             // User Location Marker

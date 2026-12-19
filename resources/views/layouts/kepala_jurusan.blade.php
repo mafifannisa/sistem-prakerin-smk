@@ -346,6 +346,7 @@
     </script>
     @yield('modals')
     @stack('modals')
+    @include('components.custom-select', ['theme' => 'emerald'])
     @stack('scripts')
 </body>
 </html>

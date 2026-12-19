@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Absensi;
 use App\Models\KoreksiAbsensi;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -12,10 +13,31 @@ use Illuminate\Support\Facades\Validator;
 class PembimbingApiController extends Controller
 {
     /**
+     * Pastikan token yang mengakses adalah milik User (Guru Pembimbing / Admin), bukan Siswa.
+     */
+    private function authorizeStaff(Request $request): ?JsonResponse
+    {
+        $user = $request->user();
+        if (!($user instanceof User) || !in_array($user->role, ['guru_pembimbing', 'admin'], true)) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'FORBIDDEN_ROLE',
+                'message' => 'Akses ditolak. Endpoint ini hanya untuk Guru Pembimbing atau Admin.',
+            ], 403);
+        }
+
+        return null;
+    }
+
+    /**
      * Ambil Daftar Tiket Koreksi Presensi Siswa Bimbingan.
      */
     public function koreksiList(Request $request): JsonResponse
     {
+        if ($denied = $this->authorizeStaff($request)) {
+            return $denied;
+        }
+
         $user = $request->user();
 
         $query = KoreksiAbsensi::with(['siswa.kelas', 'siswa.jurusan', 'penempatanMagang.industri'])
@@ -65,6 +87,10 @@ class PembimbingApiController extends Controller
      */
     public function koreksiAction(Request $request, $id): JsonResponse
     {
+        if ($denied = $this->authorizeStaff($request)) {
+            return $denied;
+        }
+
         $validator = Validator::make($request->all(), [
             'action' => 'required|in:approve,reject',
             'catatan' => 'nullable|string|max:500',

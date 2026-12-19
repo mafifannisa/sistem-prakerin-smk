@@ -18,7 +18,6 @@ class JurnalHarian extends Model
         'minggu_ke',
         'kegiatan',
         'durasi_jam',
-        'bukti_foto',
         'catatan_pembimbing',
         'status',
         'disetujui_oleh',
@@ -49,5 +48,15 @@ class JurnalHarian extends Model
     public function fotos()
     {
         return $this->hasMany(JurnalFoto::class);
+    }
+
+    // Accessor kompatibilitas Web View: ambil foto pertama dari relasi jurnal_fotos
+    public function getBuktiFotoAttribute($value)
+    {
+        if (!empty($value)) {
+            return $value;
+        }
+
+        return $this->fotos->first()?->file_path;
     }
 }

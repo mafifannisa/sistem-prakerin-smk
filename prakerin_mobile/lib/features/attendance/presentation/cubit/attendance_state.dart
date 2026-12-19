@@ -26,6 +26,24 @@ class GeofenceChecked extends AttendanceState {
   List<Object?> get props => [userPosition, geofenceResult];
 }
 
+class TodayStatusLoaded extends AttendanceState {
+  final TodayAttendanceStatus todayStatus;
+
+  const TodayStatusLoaded(this.todayStatus);
+
+  @override
+  List<Object?> get props => [todayStatus];
+}
+
+class MonthlyRecapLoaded extends AttendanceState {
+  final MonthlyAttendanceRecap recap;
+
+  const MonthlyRecapLoaded(this.recap);
+
+  @override
+  List<Object?> get props => [recap];
+}
+
 class AttendanceSuccess extends AttendanceState {
   final String message;
 

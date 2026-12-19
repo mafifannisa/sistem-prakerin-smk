@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\JurnalFoto;
 use App\Models\JurnalHarian;
 use App\Models\PenempatanMagang;
+use App\Models\Siswa;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -13,11 +14,27 @@ use Illuminate\Support\Facades\Validator;
 
 class JurnalApiController extends Controller
 {
+    private function ensureSiswa(Request $request): ?JsonResponse
+    {
+        if (!($request->user() instanceof Siswa)) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'FORBIDDEN_ROLE',
+                'message' => 'Endpoint ini khusus untuk akun Siswa.',
+            ], 403);
+        }
+
+        return null;
+    }
+
     /**
      * Ambil Daftar Jurnal Harian Siswa (Paginated + Filter).
      */
     public function index(Request $request): JsonResponse
     {
+        if ($denied = $this->ensureSiswa($request)) {
+            return $denied;
+        }
         $siswa = $request->user();
         $bulan = $request->query('bulan');
         $tahun = $request->query('tahun');
@@ -70,6 +87,9 @@ class JurnalApiController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
+        if ($denied = $this->ensureSiswa($request)) {
+            return $denied;
+        }
         $validator = Validator::make($request->all(), [
             'tanggal' => 'required|date',
             'minggu_ke' => 'required|integer|min:1|max:30',
@@ -161,6 +181,9 @@ class JurnalApiController extends Controller
      */
     public function show(Request $request, $id): JsonResponse
     {
+        if ($denied = $this->ensureSiswa($request)) {
+            return $denied;
+        }
         $siswa = $request->user();
         $jurnal = JurnalHarian::with(['fotos', 'disetujuiOleh'])
             ->where('siswa_id', $siswa->id)
@@ -198,6 +221,9 @@ class JurnalApiController extends Controller
      */
     public function update(Request $request, $id): JsonResponse
     {
+        if ($denied = $this->ensureSiswa($request)) {
+            return $denied;
+        }
         $siswa = $request->user();
         $jurnal = JurnalHarian::where('siswa_id', $siswa->id)->where('id', $id)->first();
 
@@ -245,6 +271,9 @@ class JurnalApiController extends Controller
      */
     public function destroy(Request $request, $id): JsonResponse
     {
+        if ($denied = $this->ensureSiswa($request)) {
+            return $denied;
+        }
         $siswa = $request->user();
         $jurnal = JurnalHarian::with('fotos')->where('siswa_id', $siswa->id)->where('id', $id)->first();
 

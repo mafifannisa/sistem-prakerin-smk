@@ -44,6 +44,27 @@ class AuthRemoteDataSource {
     }
   }
 
+  Future<Map<String, dynamic>> getProfile() async {
+    try {
+      final response = await _client.dio.get('/auth/me');
+      if (response.data['success'] == true) {
+        final data = response.data['data'];
+        return {
+          'user': UserModel.fromJson(data['user']),
+          'placement': data['penempatan'] != null ? PlacementModel.fromJson(data['penempatan']) : null,
+        };
+      } else {
+        throw Exception(response.data['message'] ?? 'Gagal memuat profil');
+      }
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        await StorageService().clearAuth();
+      }
+      final msg = e.response?.data?['message'] ?? 'Sesi berakhir, silakan login kembali.';
+      throw Exception(msg);
+    }
+  }
+
   Future<void> faceEnroll({
     required File photo,
     String? faceEmbedding,

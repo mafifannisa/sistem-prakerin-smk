@@ -25,6 +25,14 @@ yarn-error.log
 # Pengamanan Data & Log Tambahan
 /storage/logs/*
 !/storage/logs/.gitignore
+/storage/app/temp
+/public/temp
 /database/*.sqlite
 /database/*.sqlite3
+/database/db/*.sql
+/ngrok.exe
+/ngrok
+/check_methods.php
+/check_routes.php
+/check_views.php
 *.log

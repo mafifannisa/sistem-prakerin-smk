@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Absensi;
 use App\Models\KoreksiAbsensi;
 use App\Models\PenempatanMagang;
+use App\Models\Siswa;
 use App\Services\GeofenceService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -14,11 +15,27 @@ use Illuminate\Support\Facades\Validator;
 
 class AbsensiApiController extends Controller
 {
+    private function ensureSiswa(Request $request): ?JsonResponse
+    {
+        if (!($request->user() instanceof Siswa)) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'FORBIDDEN_ROLE',
+                'message' => 'Endpoint ini khusus untuk akun Siswa.',
+            ], 403);
+        }
+
+        return null;
+    }
+
     /**
      * Cek apakah koordinat GPS siswa saat ini berada di dalam zona industri magang.
      */
     public function checkLocation(Request $request): JsonResponse
     {
+        if ($denied = $this->ensureSiswa($request)) {
+            return $denied;
+        }
         $validator = Validator::make($request->all(), [
             'latitude' => 'required|numeric|between:-90,90',
             'longitude' => 'required|numeric|between:-180,180',
@@ -88,6 +105,9 @@ class AbsensiApiController extends Controller
      */
     public function checkIn(Request $request): JsonResponse
     {
+        if ($denied = $this->ensureSiswa($request)) {
+            return $denied;
+        }
         $validator = Validator::make($request->all(), [
             'latitude' => 'required|numeric|between:-90,90',
             'longitude' => 'required|numeric|between:-180,180',
@@ -105,13 +125,22 @@ class AbsensiApiController extends Controller
             ], 422);
         }
 
-        // ==================== ANTI-CHEAT: FAKE GPS CHECK ====================
+        // ==================== ANTI-CHEAT: FAKE GPS & ACCURACY CHECK ====================
         if ($request->boolean('is_mock_location')) {
             return response()->json([
                 'success' => false,
                 'error_code' => 'MOCK_LOCATION_DETECTED',
                 'message' => 'Presensi ditolak. Terdeteksi aplikasi Fake GPS / Mock Location aktif pada perangkat Anda.',
             ], 403);
+        }
+
+        $accuracy = $request->filled('accuracy') ? (float) $request->accuracy : null;
+        if (!GeofenceService::isGpsAccuracyAcceptable($accuracy)) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'LOW_GPS_ACCURACY',
+                'message' => "Akurasi sinyal GPS terlalu lemah (±{$accuracy}m, batas maks 50m). Silakan kalibrasi GPS di area terbuka atau ajukan koreksi darurat jika di dalam gedung.",
+            ], 422);
         }
 
         $siswa = $request->user();
@@ -199,6 +228,9 @@ class AbsensiApiController extends Controller
      */
     public function checkOut(Request $request): JsonResponse
     {
+        if ($denied = $this->ensureSiswa($request)) {
+            return $denied;
+        }
         $validator = Validator::make($request->all(), [
             'latitude' => 'required|numeric|between:-90,90',
             'longitude' => 'required|numeric|between:-180,180',
@@ -221,6 +253,15 @@ class AbsensiApiController extends Controller
                 'error_code' => 'MOCK_LOCATION_DETECTED',
                 'message' => 'Presensi ditolak. Terdeteksi aplikasi Fake GPS aktif.',
             ], 403);
+        }
+
+        $accuracy = $request->filled('accuracy') ? (float) $request->accuracy : null;
+        if (!GeofenceService::isGpsAccuracyAcceptable($accuracy)) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'LOW_GPS_ACCURACY',
+                'message' => "Akurasi sinyal GPS terlalu lemah (±{$accuracy}m, batas maks 50m). Silakan kalibrasi GPS kembali.",
+            ], 422);
         }
 
         $siswa = $request->user();
@@ -310,6 +351,9 @@ class AbsensiApiController extends Controller
      */
     public function izinSakit(Request $request): JsonResponse
     {
+        if ($denied = $this->ensureSiswa($request)) {
+            return $denied;
+        }
         $validator = Validator::make($request->all(), [
             'status' => 'required|in:izin,sakit',
             'keterangan' => 'required|string|min:5|max:500',
@@ -375,6 +419,9 @@ class AbsensiApiController extends Controller
      */
     public function ajukanKoreksi(Request $request): JsonResponse
     {
+        if ($denied = $this->ensureSiswa($request)) {
+            return $denied;
+        }
         $validator = Validator::make($request->all(), [
             'tanggal' => 'required|date',
             'jenis_koreksi' => 'required|in:masuk,pulang,masuk_pulang',
@@ -454,6 +501,9 @@ class AbsensiApiController extends Controller
      */
     public function todayStatus(Request $request): JsonResponse
     {
+        if ($denied = $this->ensureSiswa($request)) {
+            return $denied;
+        }
         $siswa = $request->user();
         $tanggalHariIni = now()->toDateString();
 
@@ -485,6 +535,9 @@ class AbsensiApiController extends Controller
      */
     public function rekapBulanan(Request $request): JsonResponse
     {
+        if ($denied = $this->ensureSiswa($request)) {
+            return $denied;
+        }
         $siswa = $request->user();
         $bulan = $request->query('bulan', now()->month);
         $tahun = $request->query('tahun', now()->year);

@@ -100,6 +100,36 @@ class AttendanceRemoteDataSource {
     }
   }
 
+  Future<void> submitIzinSakit({
+    required String status,
+    required String keterangan,
+    File? suratKeterangan,
+  }) async {
+    try {
+      final formData = FormData.fromMap({
+        'status': status,
+        'keterangan': keterangan,
+        if (suratKeterangan != null)
+          'surat_keterangan': await MultipartFile.fromFile(
+            suratKeterangan.path,
+            filename: 'surat_${status}_${DateTime.now().millisecondsSinceEpoch}.jpg',
+          ),
+      });
+
+      final response = await _client.dio.post(
+        '/absensi/izin-sakit',
+        data: formData,
+      );
+
+      if (response.data['success'] != true) {
+        throw Exception(response.data['message'] ?? 'Pengajuan izin/sakit gagal');
+      }
+    } on DioException catch (e) {
+      final msg = e.response?.data?['message'] ?? 'Gagal mengirim pengajuan izin/sakit';
+      throw Exception(msg);
+    }
+  }
+
   Future<TodayAttendanceStatus> getTodayStatus() async {
     try {
       final response = await _client.dio.get('/absensi/today');
@@ -110,6 +140,29 @@ class AttendanceRemoteDataSource {
       }
     } on DioException catch (e) {
       final msg = e.response?.data?['message'] ?? 'Gagal memuat status';
+      throw Exception(msg);
+    }
+  }
+
+  Future<MonthlyAttendanceRecap> getMonthlyRecap({
+    required int bulan,
+    required int tahun,
+  }) async {
+    try {
+      final response = await _client.dio.get(
+        '/absensi/rekap',
+        queryParameters: {
+          'bulan': bulan,
+          'tahun': tahun,
+        },
+      );
+      if (response.data['success'] == true) {
+        return MonthlyAttendanceRecap.fromJson(response.data['data']);
+      } else {
+        throw Exception(response.data['message'] ?? 'Gagal memuat rekap bulanan');
+      }
+    } on DioException catch (e) {
+      final msg = e.response?.data?['message'] ?? 'Gagal memuat rekap bulanan';
       throw Exception(msg);
     }
   }

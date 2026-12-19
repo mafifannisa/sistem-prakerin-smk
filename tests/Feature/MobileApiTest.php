@@ -245,6 +245,9 @@ class MobileApiTest extends TestCase
 
         $koreksiId = $responseKoreksi->json('data.id');
 
+        // Reset guard cache sebelum berganti aktor dari Siswa ke Guru Pembimbing dalam test yang sama
+        \Illuminate\Support\Facades\Auth::forgetGuards();
+
         // 2. Guru Pembimbing approve tiket koreksi
         $responseApprove = $this->withHeader('Authorization', "Bearer {$tokenPembimbing}")
             ->postJson("/api/v1/pembimbing/koreksi/{$koreksiId}/action", [
